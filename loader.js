@@ -6,7 +6,7 @@
   var APP_ORIGIN = 'https://garaj44izmir-droid.github.io';
   var HASH = '#3d-magaza';
   var YELLOW = '#FFD21F';
-  var overlay = null, iframe = null, closeBtn = null, prevOverflow = '';
+  var overlay = null, iframe = null, closeBtn = null, prevOverflow = '', lastCartId = null;
 
   function onCheckout() {
     return /^\/(checkout|cart|sepet|account)/i.test(location.pathname);
@@ -99,6 +99,15 @@
     if (r && typeof r.push === 'function') r.push(url); else location.href = url;
   }
 
+  // Sepet bitince doğrudan ödeme adımına geçer (ikas: /checkout?id=<sepet>&step=info).
+  function goCheckout() {
+    var id = lastCartId;
+    try { id = id || localStorage.getItem('cartId'); } catch (e) {}
+    if (!id || !/^[0-9a-f-]{20,}$/i.test(id)) { goTo('/cart'); return; }
+    close();
+    location.href = '/checkout?id=' + encodeURIComponent(id) + '&step=info';
+  }
+
   // ---- Güncel fiyat / stok ----
   function liveProduct(slug) {
     var nd = window.__NEXT_DATA__ || {};
@@ -143,12 +152,15 @@
     if (d.type === 'ready') { if (closeBtn) closeBtn.style.display = 'none'; }
     else if (d.type === 'close') close();
     else if (d.type === 'navigate') goTo(p.url);
+    else if (d.type === 'checkout') goCheckout();
     else if (d.type === 'product') liveProduct(p.slug).then(function (r) { reply(d.id, r); });
     else if (d.type === 'add') {
       var q = Math.max(1, Math.min(20, parseInt(p.quantity, 10) || 1));
       if (typeof window.addToCart !== 'function' || typeof p.variantId !== 'string') { reply(d.id, { ok: false }); return; }
       Promise.resolve(window.addToCart({ variantId: p.variantId, quantity: q })).then(function (r) {
-        var items = (r && r.response && r.response.data && r.response.data.items) || [];
+        var data = r && r.response && r.response.data;
+        if (data && data.id) lastCartId = data.id;
+        var items = (data && data.items) || [];
         reply(d.id, { ok: !!(r && r.success), cartCount: items.reduce(function (a, i) { return a + (i.quantity || 0); }, 0) });
       }).catch(function () { reply(d.id, { ok: false }); });
     }
