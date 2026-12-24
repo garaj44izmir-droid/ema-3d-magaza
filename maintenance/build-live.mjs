@@ -80,6 +80,25 @@ replace('placeholder:"Ürün, marka veya kategori ara (örn. Gyeon, Menzerna, Gl
 replace('className:"text-xs font-semibold text-white truncate",children:z.name','className:"ema-match-name text-xs font-semibold text-white truncate",children:z.name');
 replace('fixed top-[72px] bottom-20 right-3 z-40 w-[calc(100vw-24px)]','ema-product-panel fixed top-[72px] bottom-20 right-3 z-40 w-[calc(100vw-24px)]');
 
+// The shelf uses a texture cache. Availability belongs in the cache key too.
+// Keep the exact fractional price on narrow labels without an ellipsis.
+replace('aspect:F/k6,pixelHeight:vQ,anisotropy:xQ}):null,[P,e.brand,e.price,e.name,F]',
+        'aspect:F/k6,pixelHeight:vQ,anisotropy:xQ,soldOut:!e.inStock}):null,[P,e.brand,e.price,e.name,F,e.inStock]');
+replace('o=a.anisotropy||8,c='+String.fromCharCode(96)+'$'+'{n}',
+        'o=a.anisotropy||8,c='+String.fromCharCode(96)+'$'+'{a.soldOut?"out":"available"}-'+'$'+'{n}');
+replace('x='+String.fromCharCode(96)+'₺$'+'{Math.round(Number(e||0)).toLocaleString("tr-TR")}'+String.fromCharCode(96),
+        'x=so(e).replace(/,00$/,"")');
+replace('b=h.title||f,w=!!h.title','b=(a.soldOut?"Tükendi • ":"")+(h.title||f),w=!!h.title');
+replace('m.fillStyle="#f5c400",m.fillRect(0,0,T,i)','m.fillStyle=a.soldOut?"#f87171":"#f5c400",m.fillRect(0,0,T,i)');
+replace('const j=Rh(m,x,F,"800",56*M,30*M);','const j=Rh(m,x,F,"800",56*M,18*M);');
+replace('m.fillText(j.text,s-P,Math.round(94*M))','m.fillText(x,s-P,Math.round(94*M),F)');
+replace('const L=F-j.width-Math.round(18*M);','const L=j.text===x?F-j.width-Math.round(18*M):0;');
+replace('m.fillStyle="#ffffff",m.textAlign="left",m.fillText(D.text,I,Math.round(34*M))',
+        'm.fillStyle=a.soldOut?"#fca5a5":"#ffffff",m.textAlign="left",m.fillText(D.text,I,Math.round(34*M))');
+// Use the same size calculation as the bottle label, even if the name wraps.
+replace('className:"flex items-center gap-2 mt-0.5",children:[g.jsx("span",{className:"text-xs font-extrabold text-ema-yellow",children:so(z.price)}),!z.inStock',
+        'className:"flex flex-wrap items-center gap-2 mt-0.5",children:[g.jsx("span",{className:"text-xs font-extrabold text-ema-yellow",children:so(z.price)}),BY(z.name,z.brand).size&&g.jsx("span",{className:"text-[10px] font-bold text-white",children:BY(z.name,z.brand).size}),!z.inStock');
+
 const mount='nC.createRoot(document.getElementById("root")).render(g.jsx(Li.StrictMode,{children:g.jsx(jee,{})}));';
 replace(mount,
   'const __live=__create(Xz.products,EI,__notify),__ui=__renderers(U,g,__live);'+
