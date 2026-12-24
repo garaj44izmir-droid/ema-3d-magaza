@@ -47,6 +47,7 @@
   // ---- Tam ekran 3D pencere ----
   function open() {
     if (overlay) return;
+    lastCartId = null;
     prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     overlay = css(document.createElement('div'), {
@@ -108,7 +109,105 @@
     location.href = '/checkout?id=' + encodeURIComponent(id) + '&step=info';
   }
 
-  // ---- Güncel fiyat / stok ----
+  // Use the host's public storefront route. Never forward host settings to the frame.
+  var SF_URL = 'https://api.myikas.com/api/sf/graphql';
+  var QUERY = 'query searchProducts($input:SearchInput!){searchProducts(input:$input){totalCount results{id name deleted description shortDescription metaData{slug} brand{name} categories{name path{name}} variants{id deleted isActive sku sellIfOutOfStock images{id isMain isVideo order fileName} prices{priceListId sellPrice discountPrice currencyCode} stocks{stockLocationId stockCount} variantValues{variantTypeId variantValueId}}}}}';
+  var ID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+
+  function plainText(value) {
+    // Decode entities as text only. Never mount merchant HTML or load its resources.
+    var text = String(value || '').slice(0, 120000)
+      .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+      .replace(/<(br\b[^>]*|\/(?:p|div|li|h[1-6]|ul|ol|tr))\s*\/?>/gi, '\n')
+      .replace(/<[^>]*>/g, '').replace(/</g, '&lt;');
+    var box = document.createElement('textarea');
+    box.innerHTML = text;
+    return box.value.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function pictures(rows, merchant) {
+    if (!ID.test(merchant)) throw new Error('merchant');
+    return (rows || []).filter(function (a) { return a && !a.isVideo && ID.test(a.id); })
+      .sort(function (a,b) { return Number(!!b.isMain) - Number(!!a.isMain) || (a.order || 0) - (b.order || 0); })
+      .map(function (a) {
+        var dir = 'https://cdn.myikas.com/images/' + merchant + '/' + a.id + '/';
+        function address(size) {
+          return dir + (a.fileName ? size + '/' + encodeURIComponent(a.fileName) : 'image_' + size) + '.webp';
+        }
+        return { id:a.id, thumb:address(360), image:address(1080) };
+      });
+  }
+
+  function normalizeProduct(p, route, conf) {
+    if (!p || p.deleted || !ID.test(p.id) || !p.metaData || !p.metaData.slug) return null;
+    var slug = String(p.metaData.slug);
+    if (!slug || /[\/\\?#\u0000-\u001f]/.test(slug) || slug==='.' || slug==='..') return null;
+    var stockLocations = new Set(conf.stockLocationIds || []);
+    var merchant = conf.merchantSettings.merchantId;
+    var variants = (p.variants || []).filter(function (v) {
+      return v && ID.test(v.id) && !v.deleted && v.isActive !== false;
+    }).map(function (v) {
+      var priceRows = v.prices || [];
+      var price = priceRows.find(function (row) { return (row.priceListId || null)===(route.priceListId || null); })
+        || priceRows.find(function (row) { return !row.priceListId; });
+      if (!price || (price.currencyCode && price.currencyCode!=='TRY') ||
+          price.sellPrice == null || !Number.isFinite(Number(price.sellPrice)) || Number(price.sellPrice)<0) return null;
+      var list = Number(price.sellPrice), discounted = Number(price.discountPrice);
+      var onSale = discounted>0 && discounted<list;
+      var qty = (v.stocks || []).reduce(function (sum,row) {
+        if (stockLocations.size && !stockLocations.has(row.stockLocationId)) return sum;
+        return sum + Math.max(0, Number(row.stockCount) || 0);
+      },0);
+      return { id:v.id, sku:v.sku || null, price:onSale ? discounted : list, originalPrice:onSale ? list : null,
+        stock:qty, inStock:qty>0 || v.sellIfOutOfStock===true, unlimited:v.sellIfOutOfStock===true,
+        images:pictures(v.images,merchant) };
+    }).filter(Boolean);
+    if (!variants.length) return null;
+    var categories = (p.categories || []).map(function (c) {
+      return (c.path || []).map(function (v) { return v.name; }).concat(c.name).filter(Boolean);
+    }).filter(function (v) { return v.length; }).sort(function (a,b) { return b.length-a.length; });
+    var desc = plainText(p.description);
+    return { id:p.id, name:String(p.name || '').trim(), slug:slug, brand:p.brand && p.brand.name || null,
+      categories:categories, description:desc, shortDescription:plainText(p.shortDescription) || desc.slice(0,180),
+      variants:variants };
+  }
+
+  async function readBatch(ids, conf, route) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 10000);
+    try {
+      var fields = {locale:route.locale || 'tr', salesChannelId:conf.salesChannelId, productIdList:ids,
+        page:1, perPage:ids.length, showStockOption:'SHOW_ALL'};
+      if (route.priceListId) fields.priceListId = route.priceListId;
+      var resp = await fetch(SF_URL, {
+        method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'origin',
+        headers:{'Content-Type':'application/json','x-sfid':conf.storefrontId,
+          'x-sfrid':conf.storefrontRoutingId,'x-api-key':conf.apiKey},
+        body:JSON.stringify({operationName:'searchProducts',query:QUERY,variables:{input:fields}}),
+        signal:controller.signal
+      });
+      if (!resp.ok) throw new Error('storefront');
+      var data = await resp.json();
+      var list = data.data && data.data.searchProducts;
+      if ((data.errors && data.errors.length) || !list || !Array.isArray(list.results) ||
+          list.totalCount !== list.results.length) throw new Error('incomplete');
+      var wanted = new Set(ids);
+      return list.results.filter(function (p) { return p && wanted.delete(p.id); })
+        .map(function (p) { return normalizeProduct(p,route,conf); }).filter(Boolean);
+    } finally { clearTimeout(timer); }
+  }
+
+  async function readCatalog(ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length>400 || !ids.every(function (v) { return typeof v==='string' && ID.test(v); })) throw new Error('ids');
+    var conf = window.__NEXT_DATA__.props.pageProps.configJson;
+    var route = (conf.routings || []).find(function (row) { return row.id===conf.storefrontRoutingId; });
+    if (!conf.apiKey || !conf.storefrontId || !conf.salesChannelId || !route) throw new Error('configuration');
+    var unique = Array.from(new Set(ids)), jobs=[];
+    for (var offset=0; offset<unique.length; offset+=100) jobs.push(readBatch(unique.slice(offset,offset+100),conf,route));
+    return (await Promise.all(jobs)).flat();
+  }
+
+  // Compatibility for a frame still using the previous, cached app.
   function liveProduct(slug) {
     var nd = window.__NEXT_DATA__ || {};
     if (!slug || !/^[a-z0-9-]+$/i.test(slug)) return Promise.resolve(null);
@@ -153,7 +252,30 @@
     else if (d.type === 'close') close();
     else if (d.type === 'navigate') goTo(p.url);
     else if (d.type === 'checkout') goCheckout();
+    else if (d.type === 'catalog-v2') {
+      var target = iframe;
+      readCatalog(p.ids).then(function (products) {
+        if (target===iframe) reply(d.id, {ok:true, products:products});
+      }).catch(function () { if (target===iframe) reply(d.id, {ok:false}); });
+    }
     else if (d.type === 'product') liveProduct(p.slug).then(function (r) { reply(d.id, r); });
+    else if (d.type === 'add-v2') {
+      var sourceFrame = iframe;
+      (async function () {
+        var rows = await readCatalog([p.productId]);
+        if (iframe !== sourceFrame) return;
+        var product = rows[0] || null;
+        var v = product && product.variants.find(function (v) { return v.id === p.variantId; });
+        var reason = !v || !v.inStock ? 'stock' : v.price !== p.price ? 'price' : null;
+        if (reason) return reply(d.id, {ok:false,reason:reason,product:product});
+        if (typeof window.addToCart !== 'function') return reply(d.id, {ok:false,reason:'cart'});
+        var result = await window.addToCart({variantId:v.id,quantity:1});
+        if (iframe!==sourceFrame) return;
+        var data = result && result.response && result.response.data;
+        if (data && data.id) lastCartId = data.id;
+        reply(d.id, {ok:!!(result && result.success),product:product,reason:result && result.success ? null : 'cart'});
+      })().catch(function () { if (sourceFrame===iframe) reply(d.id, {ok:false,reason:'network'}); });
+    }
     else if (d.type === 'add') {
       var q = Math.max(1, Math.min(20, parseInt(p.quantity, 10) || 1));
       if (typeof window.addToCart !== 'function' || typeof p.variantId !== 'string') { reply(d.id, { ok: false }); return; }

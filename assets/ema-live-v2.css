@@ -1,0 +1,36 @@
+.ema-wait, .ema-blank {display:grid;place-items:center;text-align:center}
+.ema-wait {position:fixed;inset:0;z-index:2100;background:#111215;color:#eee;padding:24px;font:500 15px/1.55 Inter,system-ui,sans-serif}
+.ema-wait strong {font-size:18px;color:#ffd21f}
+.ema-wait p {max-width:410px;margin:8px auto 18px;color:#cbd5e1}
+.ema-wait button {border:1px solid #4c4f52;border-radius:14px;padding:10px 16px;margin:4px;font-weight:700}
+.ema-wait button:first-of-type {color:#111215;background:#ffd21f;border-color:#ffd21f}
+.ema-gallery {position:relative;overflow:hidden;border-radius:16px;background:#fff;color:#111215}
+.ema-blank {height:166px;color:#475569}
+.ema-photo {width:100%;display:block;cursor:zoom-in}
+.ema-photo[aria-pressed=true] {cursor:zoom-out}
+.ema-photo img {width:100%;display:block;object-fit:contain}
+.ema-badge {position:absolute;top:8px;left:8px;max-width:62%;padding:4px 7px;border-radius:7px;background:#101215e6;color:#ffd21f;font-size:10px;text-transform:uppercase;pointer-events:none}
+.ema-badge.ema-discount {left:auto;right:8px;background:#c32329;color:#fff}
+.ema-strip {display:flex;align-items:center;justify-content:center;gap:12px;font-size:12px;font-weight:700;background:#f1f5f9}
+.ema-strip button {width:44px;height:38px;line-height:1;font-size:24px}
+.ema-studio-photo {width:62px;height:74px;object-fit:contain;flex:none;border-radius:8px;background:#fff}
+.ema-strip button:focus-visible, .ema-photo:focus-visible {outline:2px solid #2563eb;outline-offset:-3px}
+#ema-notice {position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:3000;width:max-content;max-width:calc(100vw - 36px);padding:13px 18px;border:1px solid #facc15;border-radius:14px;box-shadow:0 6px 24px #0005;background:#111215;color:#ffdf50;font:600 14px/1.4 Inter,system-ui,sans-serif;pointer-events:none}
+@media(max-width:480px){.ema-studio-photo{width:42px;height:52px}.ema-photo img{max-height:54vh}}
+.ema-finder {z-index:4}
+.ema-matchbox {z-index:5;overscroll-behavior:contain;background:#181a20fa}
+.ema-matchbox .ema-match-name {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.35}
+@media(max-width:767px){
+  .ema-scene-header {gap:8px}
+  .ema-scene-header > div:first-child {padding:5px 7px}
+  .ema-scene-header > div:first-child img {width:80px;height:24px;object-fit:contain}
+  .ema-finder {min-width:0;max-width:none;flex:1 1 135px}
+  .ema-finder input {min-width:0}
+  .ema-matchbox {position:fixed;top:61px;left:10px;right:10px;margin:0;max-height:68dvh}
+  .ema-matchbox button {gap:9px;padding:11px 10px}
+  .ema-scene-header:has(.ema-matchbox) > div:last-child {visibility:hidden}
+  .ema-scene-header > div:last-child {width:100%;justify-content:space-between;gap:4px}
+  .ema-scene-header > div:last-child button {padding-inline:9px}
+  .ema-product-panel {z-index:48;top:64px;bottom:max(12px,env(safe-area-inset-bottom));background:#181a20f7}
+}
+@media(max-width:380px){.ema-scene-header > div:last-child button {padding-inline:7px}}
