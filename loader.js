@@ -60,7 +60,7 @@
       color: YELLOW, font: '600 15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'
     });
     iframe = document.createElement('iframe');
-    iframe.src = APP_URL + '?embed=ikas';
+    iframe.src = APP_URL + '?embed=ikas&catalog=2';
     iframe.title = 'EMA Tedarik 3D Sanal Mağaza';
     iframe.setAttribute('allow', 'fullscreen; autoplay; xr-spatial-tracking');
     iframe.setAttribute('allowfullscreen', '');
